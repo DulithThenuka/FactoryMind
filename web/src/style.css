@@ -1,0 +1,315 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  background: #080e16;
+  color: #a3b3c6;
+  font:
+    14px system-ui,
+    sans-serif;
+  color-scheme: dark;
+  font-variant-numeric: tabular-nums;
+}
+nav,
+nav div,
+nav b,
+nav button,
+header,
+footer,
+.list button,
+.primary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+nav {
+  background: #0e1621;
+  padding: 0 4%;
+  border-bottom: 1px solid #233140;
+}
+nav b {
+  font-size: 20px;
+  letter-spacing: -0.8px;
+}
+nav button {
+  padding: 22px 16px;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+}
+.active {
+  color: #46e5d0;
+  border-color: currentColor;
+}
+.ok {
+  color: #48debc;
+}
+.bad {
+  color: salmon;
+}
+main {
+  max-width: 1600px;
+  margin: auto;
+  padding: 25px 4%;
+}
+h1,
+h2,
+b,
+strong {
+  color: #f0f6ff;
+}
+h1 {
+  font-size: 26px;
+  letter-spacing: -0.8px;
+  margin: 4px 0;
+}
+h2 {
+  font-size: 18px;
+}
+strong {
+  font-size: 16px;
+}
+small,
+footer {
+  font-size: 12px;
+  letter-spacing: 0.25px;
+}
+button,
+input,
+select {
+  background: #162331;
+  color: inherit;
+  border: 1px solid #2a394b;
+  border-radius: 6px;
+  padding: 8px 11px;
+  font: inherit;
+  max-width: 100%;
+}
+button,
+select {
+  cursor: pointer;
+}
+button:hover {
+  background: #24384b;
+  color: white;
+}
+.stats,
+.layout,
+.bottom,
+.trends,
+.map {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+}
+.stats {
+  grid-template-columns: repeat(4, 1fr);
+}
+section {
+  background: #101923;
+  border: 1px solid #243242;
+  border-radius: 12px;
+  padding: 18px;
+  min-width: 0;
+}
+.stats section {
+  padding: 14px 19px;
+}
+.stats svg {
+  float: right;
+}
+.stats b {
+  font-size: 27px;
+  margin-right: 5px;
+}
+.stats div {
+  margin-top: 4px;
+  font-size: 12px;
+}
+.layout {
+  grid-template-columns: minmax(0, 1fr) 320px;
+}
+.bottom {
+  grid-template-columns: 1.55fr 1fr;
+}
+.floor {
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(ellipse at center, #233546, #0d1620 74%);
+  overflow: hidden;
+}
+.scene {
+  flex: 1;
+  min-height: 345px;
+  position: relative;
+}
+.scene canvas {
+  position: absolute;
+  cursor: grab;
+}
+.map {
+  grid-template-columns: repeat(10, 1fr);
+  margin: auto 0;
+  gap: 4px;
+}
+.map button {
+  padding: 10px 0;
+}
+.floor button {
+  vertical-align: middle;
+}
+.detail > header {
+  margin-bottom: 13px;
+}
+.detail select,
+form > *,
+label > * {
+  display: block;
+  width: 100%;
+}
+.risk {
+  background: #0a131e;
+  padding: 13px;
+  border-radius: 8px;
+  margin: 16px 0;
+}
+.risk b {
+  font-size: 19px;
+}
+.risk > div {
+  background: #213348;
+  margin: 10px 0;
+}
+.risk > div,
+.risk > div div {
+  height: 5px;
+  border-radius: 5px;
+}
+.primary {
+  background: #43ddc7;
+  color: #08211f;
+  font-weight: 650;
+  width: 100%;
+  justify-content: center;
+  padding: 11px;
+  border: 0;
+}
+.trends {
+  grid-template-columns: repeat(3, 1fr);
+}
+.trends svg {
+  margin-top: 12px;
+  display: block;
+}
+.list {
+  max-height: 134px;
+  overflow: auto;
+}
+.list button {
+  width: 100%;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid #243242;
+}
+.list button:hover {
+  background: #192b3c;
+}
+.bottom input {
+  width: 48%;
+}
+label > * {
+  margin: 6px 0 18px;
+}
+form button {
+  margin-top: 10px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  white-space: nowrap;
+}
+td,
+th,
+.job {
+  border-bottom: 1px solid #263747;
+  text-align: left;
+  padding: 14px 6px;
+}
+@media (max-width: 930px) {
+  .layout,
+  .bottom {
+    grid-template-columns: 1fr;
+  }
+  nav {
+    flex-wrap: wrap;
+    padding-top: 12px;
+  }
+  nav div {
+    order: 3;
+    width: 100%;
+  }
+  nav button {
+    padding: 14px 3px;
+    font-size: 12px;
+  }
+  .stats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .scene {
+    min-height: 310px;
+  }
+  .map {
+    margin: 22px 0;
+  }
+  .job {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 560px) {
+  main {
+    padding: 15px 10px;
+  }
+  main > header {
+    display: block;
+  }
+  .stats,
+  .layout,
+  .bottom {
+    gap: 8px;
+  }
+  .stats section,
+  section {
+    padding: 12px;
+  }
+  .stats svg,
+  nav button svg {
+    display: none;
+  }
+  .trends {
+    grid-template-columns: 1fr;
+  }
+  .scene {
+    min-height: 245px;
+  }
+  .map {
+    gap: 2px;
+  }
+  footer {
+    font-size: 10px;
+  }
+}
+.cost {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  font-size: 12px;
+}
+.cost input {
+  margin: 0;
+  width: 84px;
+  padding: 5px;
+}
