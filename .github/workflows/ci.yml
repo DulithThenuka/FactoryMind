@@ -17,3 +17,18 @@ jobs:
       - run: python -m unittest -v
       - run: npm ci && npm run build
         working-directory: web
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      POSTGRES_PASSWORD: disposable-ci-only
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build -d
+      - run: python3 infra/smoke.py
+      - run: |
+          docker compose exec -T database psql -U factorymind -d factorymind -Atc "SELECT hypertable_name FROM timescaledb_information.hypertables" | grep -x telemetry
+      - if: failure()
+        run: docker compose logs --tail 60
+      - if: always()
+        run: docker compose down

@@ -17,13 +17,19 @@ type Snapshot = {
   machines: Machine[];
   orders: Job[];
   tick: number;
+  source: string;
   report: Record<string, Record<string, number>>;
 };
 function Trend({ values, tint }: { values: number[]; tint: string }) {
   const min = Math.min(...values),
     span = Math.max(...values) - min || 1;
   const points = values
-    .map((v, i) => [i * 10, 45 - (40 * (v - min)) / span].join(","))
+    .map((v, i) =>
+      [
+        (i * 290) / Math.max(1, values.length - 1),
+        45 - (40 * (v - min)) / span,
+      ].join(","),
+    )
     .join(" ");
   return (
     <svg
@@ -75,7 +81,7 @@ function App() {
     return (
       <main>
         {offline
-          ? "Waiting for the API · Retrying…"
+          ? "Waiting for fresh factory data · Retrying…"
           : "Connecting to Plant 01…"}
       </main>
     );
@@ -147,7 +153,10 @@ function App() {
           })}
         </div>
         <small className={offline ? "bad" : "ok"}>
-          ● {offline ? "Disconnected · stale data" : "Simulator online"}
+          ●{" "}
+          {offline
+            ? "Disconnected · stale data"
+            : data.source + " simulator online"}
         </small>
       </nav>
       <main>
@@ -255,7 +264,7 @@ function App() {
               <section>
                 <header>
                   <strong>Sensor trends · {code(id)}</strong>
-                  <small>Last 60s</small>
+                  <small>{m.history.length} samples</small>
                 </header>
                 <div className="trends">
                   {["Temperature", "Vibration", "Power"].map((n, i) => {

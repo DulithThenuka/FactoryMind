@@ -1,0 +1,59 @@
+name: factorymind
+x-app: &app
+  build: .
+  restart: unless-stopped
+x-db: &database
+  PGHOST: database
+  PGDATABASE: factorymind
+  PGUSER: factorymind
+  PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env first}
+  FACTORY_DSN: dbname=factorymind
+services:
+  database:
+    image: timescale/timescaledb:latest-pg16
+    environment:
+      POSTGRES_DB: factorymind
+      POSTGRES_USER: factorymind
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      TIMESCALEDB_TELEMETRY: "off"
+    volumes:
+      - db:/var/lib/postgresql/data
+      - ./infra/schema.sql:/docker-entrypoint-initdb.d/100-schema.sql:ro
+      - ./infra/timescale.sql:/docker-entrypoint-initdb.d/110-timescale.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U factorymind -d factorymind"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+  broker:
+    image: eclipse-mosquitto:2
+    volumes:
+      - ./infra/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - messages:/mosquitto/data
+  publisher:
+    <<: *app
+    command: ["python","-m","api.worker","publish"]
+    environment:
+      MQTT_HOST: broker
+    depends_on: [broker]
+  consumer:
+    <<: *app
+    command: ["python","-m","api.worker","consume"]
+    environment:
+      <<: *database
+      MQTT_HOST: broker
+    depends_on:
+      database:
+        condition: service_healthy
+      broker:
+        condition: service_started
+  api:
+    <<: *app
+    ports: ["127.0.0.1:8002:8000"]
+    environment: *database
+    depends_on:
+      database:
+        condition: service_healthy
+volumes:
+  db:
+  messages:
