@@ -48,7 +48,9 @@ function Trend({ values, tint }: { values: number[]; tint: string }) {
     </svg>
   );
 }
-function App() {
+import { Identity, api } from "./Identity";
+function App({ permissions }: { permissions: string[] }) {
+  const can = (p: string) => permissions.includes(p);
   const [rate, setRate] = useState("0.10");
   const [data, setData] = useState<Snapshot>(),
     [id, select] = useState(7),
@@ -62,7 +64,7 @@ function App() {
     let timer: number;
     async function poll() {
       try {
-        const r = await fetch("/api/floor", { signal: controller.signal });
+        const r = await api("/api/floor", { signal: controller.signal });
         if (!r.ok) throw Error();
         setData(await r.json());
         setOffline(false);
@@ -100,7 +102,7 @@ function App() {
         : "Routine service";
   async function save(body?: object) {
     try {
-      const r = await fetch(
+      const r = await api(
         "/api/orders" + (body ? "" : "/" + id),
         body
           ? {
@@ -136,6 +138,8 @@ function App() {
         </b>
         <div>
           {["Digital twin", "Maintenance", "Model lab"].map((label, i) => {
+            if ((i === 1 && !can("orders")) || (i === 2 && !can("analytics")))
+              return null;
             const Icon = [Activity, CalendarDays, FlaskConical][i];
             return (
               <button
@@ -254,55 +258,62 @@ function App() {
                   </header>
                 ))}
                 <p>Rule-based suggestion · {suggestion}</p>
-                <button className="primary" onClick={() => setTab(1)}>
-                  {job ? "Manage service · " + job.due : "Schedule service"}{" "}
-                  <ChevronRight size={16} />
-                </button>
+                {can("orders") && (
+                  <button className="primary" onClick={() => setTab(1)}>
+                    {job ? "Manage service · " + job.due : "Schedule service"}{" "}
+                    <ChevronRight size={16} />
+                  </button>
+                )}
               </section>
             </div>
-            <div className="bottom">
-              <section>
-                <header>
-                  <strong>Sensor trends · {code(id)}</strong>
-                  <small>{m.history.length} samples</small>
-                </header>
-                <div className="trends">
-                  {["Temperature", "Vibration", "Power"].map((n, i) => {
-                    const v = m.history.map((r) => r[i]);
-                    return (
-                      <div key={n}>
-                        {n}
-                        <Trend
-                          values={v}
-                          tint={["#ffb547", "#43e3cd", "#a79aff"][i]}
-                        />
-                        <small>
-                          {Math.min(...v)} – {Math.max(...v)}{" "}
-                          {["°C", "mm/s", "kW"][i]}
-                        </small>
-                      </div>
-                    );
-                  })}
-                  <label className="cost">
-                    USD / kWh{" "}
-                    <input
-                      aria-label="Electricity rate in USD per kWh"
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={rate}
-                      onChange={(e) => setRate(e.target.value)}
-                    />{" "}
-                    <span>
-                      {rate !== "" && +rate >= 0
-                        ? "$" +
-                          (power * Number(rate)).toFixed(2) +
-                          "/h at current plant load"
-                        : "Enter a nonnegative rate"}
-                    </span>
-                  </label>
-                </div>
-              </section>
+            <div
+              className="bottom"
+              style={can("monitor") ? {} : { gridTemplateColumns: "1fr" }}
+            >
+              {can("monitor") && (
+                <section>
+                  <header>
+                    <strong>Sensor trends · {code(id)}</strong>
+                    <small>{m.history.length} samples</small>
+                  </header>
+                  <div className="trends">
+                    {["Temperature", "Vibration", "Power"].map((n, i) => {
+                      const v = m.history.map((r) => r[i]);
+                      return (
+                        <div key={n}>
+                          {n}
+                          <Trend
+                            values={v}
+                            tint={["#ffb547", "#43e3cd", "#a79aff"][i]}
+                          />
+                          <small>
+                            {Math.min(...v)} – {Math.max(...v)}{" "}
+                            {["°C", "mm/s", "kW"][i]}
+                          </small>
+                        </div>
+                      );
+                    })}
+                    <label className="cost">
+                      USD / kWh{" "}
+                      <input
+                        aria-label="Electricity rate in USD per kWh"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={rate}
+                        onChange={(e) => setRate(e.target.value)}
+                      />{" "}
+                      <span>
+                        {rate !== "" && +rate >= 0
+                          ? "$" +
+                            (power * Number(rate)).toFixed(2) +
+                            "/h at current plant load"
+                          : "Enter a nonnegative rate"}
+                      </span>
+                    </label>
+                  </div>
+                </section>
+              )}
               <section>
                 <header>
                   <select
@@ -451,4 +462,6 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(
+  <Identity>{(permissions) => <App permissions={permissions} />}</Identity>,
+);

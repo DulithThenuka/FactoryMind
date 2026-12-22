@@ -9,14 +9,60 @@ from .simulator import reading
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Depends, Request
+from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
+from contextlib import asynccontextmanager
+from . import identity as iam
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from .model import experiment
 
 root = Path(__file__).resolve().parents[1]
 db = root / "orders.sqlite"
-app = FastAPI(title="FactoryMind simulator", version="0.2.0")
+
+
+@asynccontextmanager
+async def lifespan(app):
+    iam.initialize()
+    yield
+
+
+app = FastAPI(title="FactoryMind simulator", version="0.3.0", lifespan=lifespan)
+app.include_router(iam.router)
+
+
+@app.middleware("http")
+async def protect(request: Request, call_next):
+    if (
+        request.url.path.startswith("/api/")
+        and request.method not in ("GET", "HEAD", "OPTIONS")
+        and request.headers.get("X-FactoryMind") != "1"
+    ):
+        return JSONResponse({"detail": "Client header required."}, 403)
+    response = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Frame-Options"] = "DENY"
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid(request, exc):
+    return JSONResponse({"detail": "Check the submitted fields."}, 422)
+
+
+@app.get("/health")
+def health():
+    if not DSN:
+        return {"source": "Local"}
+    try:
+        tick, history = snapshot()
+        return {"source": "MQTT", "tick": tick, "count": len(history)}
+    except (ValueError, psycopg.Error):
+        raise HTTPException(503, "Waiting for telemetry")
+
+
 model, report = experiment()
 lines = ["Machining", "Forming", "Assembly", "Finishing", "Packaging"]
 types = ["CNC mill", "Hydraulic press", "Robot cell", "Polisher", "Packer"]
@@ -31,7 +77,8 @@ def status(temp, vibration, kw):
 
 
 @app.get("/api/floor")
-def floor():
+def floor(user=Depends(iam.require("floor"))):
+    permissions = iam.grants[user["role"]]
     tick = int(time.time() // 2)
     if DSN:
         try:
@@ -54,15 +101,15 @@ def floor():
                 values=row,
                 status=status(*row),
                 risk=round(float(risk) * 100, 1),
-                history=history[i - 1],
+                history=history[i - 1] if "monitor" in permissions else [],
             )
         )
     return dict(
         source="MQTT" if DSN else "Local",
         tick=tick,
         machines=machines,
-        report=report,
-        orders=orders(),
+        report=report if "analytics" in permissions else {},
+        orders=orders() if "orders" in permissions else [],
     )
 
 
@@ -91,7 +138,7 @@ class Job(BaseModel):
 
 
 @app.put("/api/orders")
-def schedule(job: Job):
+def schedule(job: Job, user=Depends(iam.require("orders"))):
     if job.due < datetime.now(timezone.utc).date():
         raise HTTPException(422, "Date must be today or later (UTC)")
     with closing(connect()) as con, con:
@@ -104,11 +151,12 @@ def schedule(job: Job):
             ),
             (job.machine, job.due.isoformat(), job.task),
         )
+    iam.audit(user, "Service scheduled", str(job.machine))
     return orders()
 
 
 @app.delete("/api/orders/{machine}")
-def cancel(machine: int):
+def cancel(machine: int, user=Depends(iam.require("orders"))):
     with closing(connect()) as con, con:
         con.execute(
             (
@@ -118,6 +166,7 @@ def cancel(machine: int):
             ),
             (machine,),
         )
+    iam.audit(user, "Service cancelled", str(machine))
     return orders()
 
 

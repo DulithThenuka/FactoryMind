@@ -9,10 +9,10 @@ from urllib.error import URLError
 def wait_for_frame(previous=0):
     for _ in range(60):
         try:
-            with urlopen("http://127.0.0.1:8002/api/floor", timeout=4) as r:
+            with urlopen("http://127.0.0.1:8002/health", timeout=4) as r:
                 data = json.load(r)
             assert data["source"] == "MQTT"
-            assert len(data["machines"]) == 50
+            assert data["count"] == 50
             if data["tick"] > previous:
                 return data["tick"]
         except URLError:
