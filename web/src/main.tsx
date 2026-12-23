@@ -4,7 +4,6 @@ import {
   Boxes,
   Activity,
   CalendarDays,
-  FlaskConical,
   Factory,
   TriangleAlert,
   Zap,
@@ -20,35 +19,187 @@ type Snapshot = {
   source: string;
   report: Record<string, Record<string, number>>;
 };
-function Trend({ values, tint }: { values: number[]; tint: string }) {
-  const min = Math.min(...values),
-    span = Math.max(...values) - min || 1;
-  const points = values
-    .map((v, i) =>
-      [
-        (i * 290) / Math.max(1, values.length - 1),
-        45 - (40 * (v - min)) / span,
-      ].join(","),
-    )
-    .join(" ");
+
+import { Identity, Profile, api, type User } from "./Identity";
+import { Admin } from "./Admin";
+import {
+  Bell,
+  PanelLeft,
+  ShieldCheck,
+  UserRound,
+  LogOut,
+  Menu,
+  Box,
+  CheckCheck,
+  BarChart3,
+} from "lucide-react";
+const pages = [
+  "Digital twin",
+  "Maintenance",
+  "Model lab",
+  "Notifications",
+  "Administration",
+  "My account",
+];
+const labels = ["Temperature", "Vibration", "Power"];
+function Trends({ machine: m }: { machine: Machine }) {
+  const [metric, pick] = useState(0),
+    [cursor, point] = useState<number | null>(null);
+  const v = m.history.map((h) => h[metric]),
+    last = v.length - 1;
+  const at = Math.min(cursor ?? last, last),
+    low = Math.min(...v),
+    hi = Math.max(...v),
+    unit = ["°C", "mm/s", "kW"][metric],
+    tint = ["#43e4c6", "#ffb75e", "#a29aff"][metric];
+  const x = (n: number) => (n * 560) / Math.max(1, last),
+    y = (n: number) => 97 - ((n - low) * 86) / (hi - low || 1);
+  const points = v.map((n, i) => x(i) + "," + y(n)).join(" ");
   return (
-    <svg
-      width="100%"
-      height="55"
-      viewBox="0 0 290 50"
-      preserveAspectRatio="none"
-      aria-hidden
-    >
-      <polygon
-        points={"0,50 " + points + " 290,50"}
-        fill={tint}
-        opacity=".09"
-      />
-      <polyline points={points} stroke={tint} strokeWidth="1.6" fill="none" />
-    </svg>
+    <>
+      <header>
+        <strong>Telemetry · {code(m.id)}</strong>
+        <select
+          aria-label="Sensor metric"
+          value={metric}
+          onChange={(e) => pick(+e.target.value)}
+        >
+          {labels.map((n, i) => (
+            <option value={i} key={n}>
+              {n}
+            </option>
+          ))}
+        </select>
+      </header>
+      <header className="sample">
+        <b style={{ color: tint }}>
+          {v[at]} {unit}
+        </b>
+        <small>
+          {cursor === null ? "Latest" : "Sample " + (at + 1)} · {low} – {hi}{" "}
+          {unit}
+        </small>
+      </header>
+      <svg
+        className="series"
+        viewBox="0 0 560 108"
+        preserveAspectRatio="none"
+        tabIndex={0}
+        role="slider"
+        aria-label="Inspect sensor samples"
+        aria-valuemin={1}
+        aria-valuemax={v.length}
+        aria-valuenow={at + 1}
+        aria-valuetext={v[at] + " " + unit}
+        onPointerMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          point(
+            Math.max(0, Math.round(((e.clientX - r.left) / r.width) * last)),
+          );
+        }}
+        onPointerLeave={() => point(null)}
+        onBlur={() => point(null)}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+            e.preventDefault();
+            point(
+              Math.max(
+                0,
+                Math.min(last, at + (e.key === "ArrowLeft" ? -1 : 1)),
+              ),
+            );
+          }
+        }}
+      >
+        <defs>
+          <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
+            <stop stopColor={tint} stopOpacity=".28" />
+            <stop offset="1" stopColor={tint} stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        {[12, 40, 68, 96].map((n) => (
+          <path
+            key={n}
+            d={"M0 " + n + " H560"}
+            stroke="#263542"
+            strokeDasharray="4 5"
+          />
+        ))}
+        <polygon
+          points={"0,108 " + points + " " + x(last) + ",108"}
+          fill="url(#fade)"
+        />
+        <polyline points={points} stroke={tint} strokeWidth="2" fill="none" />
+        <path d={"M" + x(at) + " 0 V108"} stroke={tint} opacity=".6" />
+        <circle cx={x(at)} cy={y(v[at])} r={4} fill={tint} />
+      </svg>
+      <footer>
+        <span>{v.length} samples</span>
+        <span>Latest</span>
+      </footer>
+    </>
   );
 }
-function App() {
+function Models({ report }: { report: Snapshot["report"] }) {
+  const [metric, pick] = useState("f1");
+  return (
+    <div className="bars">
+      <header>
+        <strong>Model comparison</strong>
+        <select
+          value={metric}
+          aria-label="Compare metric"
+          onChange={(e) => pick(e.target.value)}
+        >
+          <option value="f1">F1 score</option>
+          <option value="accuracy">Accuracy</option>
+          <option value="ap">Average precision</option>
+          <option value="brier">Brier · lower is better</option>
+        </select>
+      </header>
+      {Object.entries(report).map(([name, row]) => (
+        <div key={name}>
+          <header>
+            {name}
+            <b>{row[metric].toFixed(3)}</b>
+          </header>
+          <div className="track">
+            <div style={{ width: row[metric] * 100 + "%" }} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+function App({
+  user,
+  exit,
+  logout,
+}: {
+  user: User;
+  exit: () => void;
+  logout: () => void;
+}) {
+  const { permissions } = user;
+  const [compact, fold] = useState(localStorage.getItem("fm-rail") === "1"),
+    [mobile, open] = useState(false),
+    [severity, choose] = useState("All"),
+    [seen, mark] = useState<string[]>([]),
+    [notice, notify] = useState("");
+  useEffect(() => {
+    if (notice) {
+      const t = setTimeout(() => notify(""), 3500);
+      return () => clearTimeout(t);
+    }
+  }, [notice]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") open(false);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
+  const can = (p: string) => permissions.includes(p);
   const [rate, setRate] = useState("0.10");
   const [data, setData] = useState<Snapshot>(),
     [id, select] = useState(7),
@@ -62,7 +213,7 @@ function App() {
     let timer: number;
     async function poll() {
       try {
-        const r = await fetch("/api/floor", { signal: controller.signal });
+        const r = await api("/api/floor", { signal: controller.signal });
         if (!r.ok) throw Error();
         setData(await r.json());
         setOffline(false);
@@ -77,104 +228,279 @@ function App() {
       clearTimeout(timer);
     };
   }, []);
-  if (!data)
-    return (
-      <main>
-        {offline
-          ? "Waiting for fresh factory data · Retrying…"
-          : "Connecting to Plant 01…"}
-      </main>
-    );
-  const rows = data.machines,
-    m = rows[id - 1],
-    alerts = rows.filter((r) => r.status !== "Normal"),
-    critical = alerts.filter((r) => r.status === "Critical").length;
-  const power = rows.reduce((a, r) => a + r.values[2], 0);
-  const job = data.orders.find((j) => j.machine === id);
-  const today = new Date().toISOString().slice(0, 10);
-  const suggestion =
-    m.values[1] >= 4
-      ? "Inspect bearings"
-      : m.values[0] >= 75
-        ? "Check cooling"
-        : "Routine service";
-  async function save(body?: object) {
-    try {
-      const r = await fetch(
-        "/api/orders" + (body ? "" : "/" + id),
-        body
-          ? {
-              method: "PUT",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(body),
-            }
-          : { method: "DELETE" },
-      );
-      if (!r.ok) throw Error();
-      const orders = await r.json();
-      setData((old) => old && { ...old, orders });
-      error("");
-    } catch {
-      error("Could not save. Check the API and due date.");
-    }
+
+  const alerts = (data?.machines || [])
+    .filter((r) => r.status !== "Normal")
+    .sort((a, b) => a.status.localeCompare(b.status) || a.id - b.id);
+  const key = (r: Machine) => r.id + "-" + r.status;
+  const unread = alerts.filter((a) => !seen.includes(key(a)));
+  const active = alerts.map(key).join(",");
+  useEffect(() => {
+    mark((old) => old.filter((k) => active.split(",").includes(k)));
+  }, [active]);
+  function navigate(i: number) {
+    setTab(i);
+    notify("");
+    open(false);
+    error("");
+    window.scrollTo(0, 0);
   }
-  const inspect = (n: number) => {
+  function inspect(n: number) {
     select(n);
-    setTab(0);
-  };
-  const queue = (filter === "Alerts" ? alerts : rows).filter((r) =>
-    (code(r.id) + " " + r.name + " " + r.line)
-      .toLowerCase()
-      .includes(search.toLowerCase()),
-  );
+    navigate(0);
+  }
+  const status = offline
+    ? "Feed unavailable"
+    : data
+      ? data.source + " simulator"
+      : "Connecting";
+  const section =
+    tab === 4 ? "Security" : tab === 5 ? "Personal" : "Operations";
   return (
-    <>
-      <nav>
-        <b>
-          <Boxes color="#40e0cf" size={29} />
-          FactoryMind
-        </b>
-        <div>
-          {["Digital twin", "Maintenance", "Model lab"].map((label, i) => {
-            const Icon = [Activity, CalendarDays, FlaskConical][i];
+    <div
+      className={
+        "workspace" + (compact ? " compact" : "") + (mobile ? " opened" : "")
+      }
+    >
+      {mobile && (
+        <button
+          className="shade"
+          aria-label="Close menu"
+          onClick={() => open(false)}
+        />
+      )}
+      <aside className="rail">
+        <div className="brand">
+          <Boxes size={28} />
+          <b>FactoryMind</b>
+        </div>
+        <div className="plant">
+          <Factory size={19} />
+          <div>
+            <b>Plant 01</b>
+            <small>Simulation</small>
+          </div>
+        </div>
+        <nav>
+          {pages.map((label, i) => {
+            if (
+              (i === 1 && !can("orders")) ||
+              (i === 2 && !can("analytics")) ||
+              (i === 4 && !can("admin"))
+            )
+              return null;
+            const Icon = [
+              Box,
+              CalendarDays,
+              BarChart3,
+              Bell,
+              ShieldCheck,
+              UserRound,
+            ][i];
             return (
-              <button
-                key={label}
-                className={tab === i ? "active" : ""}
-                onClick={() => {
-                  setTab(i);
-                  error("");
-                }}
-              >
-                <Icon size={16} />
-                {label}
-              </button>
+              <div key={label}>
+                {(i === 0 || i === 4 || (i === 5 && !can("admin"))) && (
+                  <small>{i ? "Workspace" : "Operations"}</small>
+                )}
+                <button
+                  title={label}
+                  aria-label={label}
+                  aria-current={tab === i ? "page" : undefined}
+                  onClick={() => navigate(i)}
+                >
+                  <Icon size={18} />
+                  <span>{label}</span>
+                  {i === 3 && !!unread.length && <em>{unread.length}</em>}
+                </button>
+              </div>
             );
           })}
-        </div>
-        <small className={offline ? "bad" : "ok"}>
-          ●{" "}
-          {offline
-            ? "Disconnected · stale data"
-            : data.source + " simulator online"}
-        </small>
-      </nav>
-      <main>
-        <header>
-          <div>
-            <small>PLANT 01　 /　 PRODUCTION</small>
-            <h1>
-              {
-                [
-                  "Operations overview",
-                  "Maintenance schedule",
-                  "Model comparison",
-                ][tab]
-              }
-            </h1>
+        </nav>
+        <button
+          className="who"
+          onClick={() => navigate(5)}
+          aria-label="Open profile"
+        >
+          <i className="avatar">{user.username.slice(0, 2).toUpperCase()}</i>
+          <span>
+            <b>{user.username}</b>
+            <small>{user.role}</small>
+          </span>
+        </button>
+        <button title="Sign out" aria-label="Sign out" onClick={logout}>
+          <LogOut size={17} />
+          <span>Sign out</span>
+        </button>
+      </aside>
+      <div className="surface">
+        <div className="top">
+          <button
+            className="fold"
+            aria-label="Toggle sidebar"
+            onClick={() => {
+              fold(!compact);
+              localStorage.setItem("fm-rail", compact ? "0" : "1");
+            }}
+          >
+            <PanelLeft size={19} />
+          </button>
+          <button
+            aria-label="Open menu"
+            className="mobile"
+            onClick={() => open(true)}
+          >
+            <Menu size={20} />
+          </button>
+          <div className="crumb">
+            <button onClick={() => navigate(0)}>Plant 01</button>
+            <ChevronRight size={14} />
+            {section}
+            <ChevronRight size={14} />
           </div>
+          <b>{pages[tab]}</b>
+          <div className={"feed " + (offline ? "bad" : "ok")}>
+            <i />
+            {status}
+          </div>
+          <button
+            className="bell"
+            aria-label="Open notifications"
+            onClick={() => navigate(3)}
+          >
+            <Bell size={18} />
+            {!!unread.length && <i />}
+          </button>
+          <button aria-label="Profile" onClick={() => navigate(5)}>
+            <i className="avatar">{user.username.slice(0, 2).toUpperCase()}</i>
+          </button>
+        </div>
+        <main key={tab}>
+          {offline && (
+            <p role="alert">
+              Telemetry unavailable. Displayed readings may be stale. Retrying…
+            </p>
+          )}
+          {tab === 4 && can("admin") ? (
+            <Admin user={user} />
+          ) : tab === 5 ? (
+            <Profile user={user} exit={exit} />
+          ) : !data ? (
+            <p>Waiting for the first complete frame…</p>
+          ) : tab === 3 ? (
+            <>
+              <header>
+                <h1>Notification center</h1>
+                <button
+                  disabled={!unread.length}
+                  onClick={() => mark(alerts.map(key))}
+                >
+                  <CheckCheck size={16} /> Mark all read
+                </button>
+              </header>
+              <section>
+                <header>
+                  <strong>Active alerts · {unread.length} unread</strong>
+                  <select
+                    aria-label="Filter severity"
+                    value={severity}
+                    onChange={(e) => choose(e.target.value)}
+                  >
+                    {["All", "Critical", "Warning"].map((s) => (
+                      <option key={s}>{s}</option>
+                    ))}
+                  </select>
+                </header>
+                <p>
+                  Current machine conditions · Read status lasts until sign-out
+                  or reload.
+                </p>
+                {alerts
+                  .filter((a) => severity === "All" || severity === a.status)
+                  .map((a) => (
+                    <button
+                      className="alertrow"
+                      key={a.id}
+                      onClick={() => {
+                        mark((old) => [...old, key(a)]);
+                        inspect(a.id);
+                      }}
+                    >
+                      <TriangleAlert color={color[a.status]} size={18} />
+                      <b>
+                        {code(a.id)} · {a.name}
+                      </b>
+                      <span style={{ color: color[a.status] }}>{a.status}</span>
+                      <span>
+                        {a.values[0]} °C · {a.values[1]} mm/s
+                      </span>
+                      <small>{seen.includes(key(a)) ? "Read" : "Unread"}</small>
+                      <ChevronRight size={15} />
+                    </button>
+                  ))}
+                {!alerts.some(
+                  (a) => severity === "All" || severity === a.status,
+                ) && <p>No matching conditions.</p>}
+              </section>
+            </>
+          ) : (
+            render(data)
+          )}
+          {notice && (
+            <div role="status" className="toast">
+              {notice}
+            </div>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+  function render(data: Snapshot) {
+    const rows = data.machines,
+      m = rows[id - 1],
+      critical = alerts.filter((r) => r.status === "Critical").length;
+    const power = rows.reduce((a, r) => a + r.values[2], 0);
+    const job = data.orders.find((j) => j.machine === id);
+    const today = new Date().toISOString().slice(0, 10);
+    const suggestion =
+      m.values[1] >= 4
+        ? "Inspect bearings"
+        : m.values[0] >= 75
+          ? "Check cooling"
+          : "Routine service";
+    async function save(body?: object) {
+      try {
+        const r = await api(
+          "/api/orders" + (body ? "" : "/" + id),
+          body
+            ? {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(body),
+              }
+            : { method: "DELETE" },
+        );
+        if (!r.ok) throw Error();
+        const orders = await r.json();
+        setData((old) => old && { ...old, orders });
+        error("");
+        notify(body ? "Service scheduled." : "Service cancelled.");
+      } catch {
+        error("Could not save. Check the API and due date.");
+      }
+    }
+    const queue = (filter === "Alerts" ? alerts : rows).filter((r) =>
+      (code(r.id) + " " + r.name + " " + r.line)
+        .toLowerCase()
+        .includes(search.toLowerCase()),
+    );
+    return (
+      <>
+        <header>
+          <h1>
+            {["Operations overview", "Maintenance schedule", "Model lab"][tab]}
+          </h1>
           <small>
-            {new Date(data.tick * 2000).toLocaleTimeString()} · 2s refresh
+            Updated {new Date(data.tick * 2000).toLocaleTimeString()} · 2s
           </small>
         </header>
         {tab === 0 ? (
@@ -185,7 +511,7 @@ function App() {
                 [
                   Activity,
                   "Normal",
-                  50 - alerts.length,
+                  rows.length - alerts.length,
                   "within limits",
                   color.Normal,
                 ],
@@ -215,7 +541,9 @@ function App() {
               <section className="detail">
                 <header>
                   <strong>{code(id)}</strong>
-                  <small style={{ color: color[m.status] }}>● {m.status}</small>
+                  <small className="badge" style={{ color: color[m.status] }}>
+                    ● {m.status}
+                  </small>
                 </header>
                 <p>
                   {m.name} · {m.line}
@@ -254,55 +582,44 @@ function App() {
                   </header>
                 ))}
                 <p>Rule-based suggestion · {suggestion}</p>
-                <button className="primary" onClick={() => setTab(1)}>
-                  {job ? "Manage service · " + job.due : "Schedule service"}{" "}
-                  <ChevronRight size={16} />
-                </button>
+                {can("orders") && (
+                  <button className="primary" onClick={() => navigate(1)}>
+                    {job ? "Manage service · " + job.due : "Schedule service"}{" "}
+                    <ChevronRight size={16} />
+                  </button>
+                )}
               </section>
             </div>
-            <div className="bottom">
-              <section>
-                <header>
-                  <strong>Sensor trends · {code(id)}</strong>
-                  <small>{m.history.length} samples</small>
-                </header>
-                <div className="trends">
-                  {["Temperature", "Vibration", "Power"].map((n, i) => {
-                    const v = m.history.map((r) => r[i]);
-                    return (
-                      <div key={n}>
-                        {n}
-                        <Trend
-                          values={v}
-                          tint={["#ffb547", "#43e3cd", "#a79aff"][i]}
-                        />
-                        <small>
-                          {Math.min(...v)} – {Math.max(...v)}{" "}
-                          {["°C", "mm/s", "kW"][i]}
-                        </small>
-                      </div>
-                    );
-                  })}
-                  <label className="cost">
-                    USD / kWh{" "}
-                    <input
-                      aria-label="Electricity rate in USD per kWh"
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={rate}
-                      onChange={(e) => setRate(e.target.value)}
-                    />{" "}
-                    <span>
-                      {rate !== "" && +rate >= 0
-                        ? "$" +
-                          (power * Number(rate)).toFixed(2) +
-                          "/h at current plant load"
-                        : "Enter a nonnegative rate"}
-                    </span>
-                  </label>
-                </div>
-              </section>
+            <div
+              className="bottom"
+              style={can("monitor") ? {} : { gridTemplateColumns: "1fr" }}
+            >
+              {can("monitor") && (
+                <section>
+                  <Trends machine={m} />
+                  <div>
+                    {" "}
+                    <label className="cost">
+                      USD / kWh{" "}
+                      <input
+                        aria-label="Electricity rate in USD per kWh"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={rate}
+                        onChange={(e) => setRate(e.target.value)}
+                      />{" "}
+                      <span>
+                        {rate !== "" && +rate >= 0
+                          ? "$" +
+                            (power * Number(rate)).toFixed(2) +
+                            "/h at current plant load"
+                          : "Enter a nonnegative rate"}
+                      </span>
+                    </label>
+                  </div>
+                </section>
+              )}
               <section>
                 <header>
                   <select
@@ -322,7 +639,7 @@ function App() {
                 </header>
                 <div className="list">
                   {queue.map((r) => (
-                    <button key={r.id} onClick={() => select(r.id)}>
+                    <button key={r.id} onClick={() => inspect(r.id)}>
                       {code(r.id)}　{r.name}
                       <span style={{ color: color[r.status] }}>{r.status}</span>
                     </button>
@@ -398,7 +715,13 @@ function App() {
                 </label>
                 <button className="primary">Save service</button>
                 {job && (
-                  <button type="button" onClick={() => save()}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (confirm("Cancel this scheduled service?"))
+                        void save();
+                    }}
+                  >
                     Cancel scheduled service
                   </button>
                 )}
@@ -413,6 +736,7 @@ function App() {
               6,000 synthetic training examples · 2,000 independent synthetic
               test examples · Decision threshold 0.50
             </p>
+            <Models report={data.report} />{" "}
             <div style={{ overflowX: "auto" }}>
               <table>
                 <thead>
@@ -447,8 +771,12 @@ function App() {
             </p>
           </section>
         )}
-      </main>
-    </>
-  );
+      </>
+    );
+  }
 }
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(
+  <Identity>
+    {(user, exit, logout) => <App user={user} exit={exit} logout={logout} />}
+  </Identity>,
+);

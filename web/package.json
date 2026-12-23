@@ -2,7 +2,7 @@
   "name": "factorymind",
   "private": true,
   "type": "module",
-  "version": "0.2.0",
+  "version": "0.3.1",
   "scripts": {
     "build": "tsc --noEmit && vite build",
     "dev": "vite"

@@ -1,0 +1,176 @@
+.gate {
+  display: grid;
+  min-height: 100svh;
+  grid-template-columns: 56fr 44fr;
+  background: #0d1520;
+}
+.gate aside {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 7vh 5vw;
+  gap: 28px;
+  background:
+    radial-gradient(ellipse at 48% 56%, #11404d77, transparent 70%),
+    linear-gradient(90deg, #24354844 1px, transparent 1px),
+    linear-gradient(#24354844 1px, transparent 1px), #08121c;
+  background-size:
+    auto,
+    46px 46px,
+    46px 46px,
+    auto;
+  border-right: 1px solid #223a47;
+}
+.gate aside b {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 23px;
+  letter-spacing: -0.8px;
+  margin-bottom: 6vh;
+}
+.gate aside svg,
+.gate aside small,
+.gate .link {
+  color: #55e3cb;
+}
+.gate aside small,
+.gate footer {
+  letter-spacing: 2px;
+  font-size: 11px;
+}
+.gate aside h1 {
+  font-size: clamp(30px, 3vw, 50px);
+  letter-spacing: -1.5px;
+  margin-top: 10px;
+}
+.gate article {
+  display: grid;
+  place-items: center;
+  padding: 32px;
+}
+.gate form {
+  width: min(100%, 380px);
+}
+.gate form h1 {
+  margin: 20px 0 8px;
+  font-size: 29px;
+}
+.gate p {
+  line-height: 1.6;
+  margin: 0 0 32px;
+}
+.gate label {
+  display: block;
+  color: #d2ddea;
+  font-size: 13px;
+  font-weight: 500;
+}
+.gate input {
+  width: 100%;
+  padding: 14px;
+  border-radius: 8px;
+  background: #0a111b;
+  color: white;
+}
+.gate input:focus {
+  outline: 2px solid #46d8bc;
+}
+.gate .primary {
+  padding: 14px;
+  margin-top: 24px;
+}
+.gate .link {
+  border: none;
+  background: none;
+  margin-top: 18px;
+}
+.gate .secret {
+  position: relative;
+}
+.gate .secret input {
+  padding-right: 46px;
+}
+.gate .secret button {
+  position: absolute;
+  right: 4px;
+  top: 5px;
+  background: none;
+  border: 0;
+}
+.gate [role="status"] {
+  margin: 16px 0 0;
+}
+.blueprint {
+  flex: 1;
+  display: flex;
+  min-height: 235px;
+}
+.blueprint .floor {
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 0;
+}
+.blueprint .floor header,
+.blueprint .floor footer {
+  display: none;
+}
+.blueprint .scene {
+  min-height: 235px;
+}
+.gate .orbit,
+.gate .pin {
+  display: none;
+}
+.gate .blueprint {
+  margin: 0 -3vw;
+}
+.gate article {
+  background:
+    radial-gradient(ellipse at top right, #112a38, transparent 65%), #0c1621;
+}
+.gate article form {
+  padding: 30px 0;
+}
+.gate .authMark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--mint);
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+.gate .secret input {
+  width: 100%;
+}
+.gate .link {
+  width: 100%;
+}
+.gate .primary {
+  width: 100%;
+}
+.gate aside {
+  padding: 5vh 5vw;
+}
+.gate aside b {
+  margin-bottom: 4vh;
+}
+@media (max-width: 850px) {
+  .gate {
+    display: block;
+  }
+  .gate aside {
+    padding: 24px 7%;
+  }
+  .gate aside b {
+    margin: 0;
+  }
+  .gate aside div,
+  .gate aside footer {
+    display: none;
+  }
+  .gate article {
+    padding: 18px 7%;
+  }
+}

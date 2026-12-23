@@ -1,8 +1,58 @@
-# FactoryMind 0.2.0
+# FactoryMind 0.3.1 · Operations and access
 
-Local industrial digital twin prototype. All machines and outcomes are simulated.
-No account, cloud resources, physical sensors or paid services required.
-Keep the server on loopback. There is no authentication or industrial control interface.
+Local industrial digital twin with simulated equipment. Keep the application on loopback. No physical devices or external identity provider are required.
+
+## Phase 03.1 upgrade
+
+On an existing Phase 03 installation run `docker compose up -d --build api`. Keep the existing database, .env and volumes. Sign in using your existing account. The API adds the current permission map to the administrator response. No schema migration or new admin account is required.
+
+- Collapse the desktop navigation with the panel button. Narrow screens use a menu. Escape closes the menu or expanded floor.
+- Select a machine, then use Focus selection, zoom controls and Reset view. The 2D grid also works without WebGL.
+- Open Notifications to filter current machine alerts. Reading a notification leaves the equipment condition unchanged. Read flags are local to this page and clear on reload, sign-out, a severity change or resolution.
+- Operators and higher can switch sensor metrics and inspect samples with a pointer or the arrow keys. Sample order follows received frames. Managers and administrators can switch evaluation metrics in Model lab.
+- Administration includes account search, status filters, pagination, confirmation dialogs and the last 100 audit events. The Permissions tab highlights a role using the live API policy. Change role assignments under People. The policy itself is read-only.
+- My account shows your role, active devices, session expiry and password controls.
+
+### Verification
+
+Run `docker compose exec api python -m unittest -v` and `py infra/smoke.py`. Check one restricted account and one administrator. If the old UI is cached, reload the tab with Ctrl+F5.
+
+## Upgrade from Phase 02
+
+Keep the current .env and Docker volumes. From the repository root run:
+
+```powershell
+docker compose up -d --build
+docker compose exec api python -m api.identity
+py infra/smoke.py
+```
+
+The second command is interactive. Choose a username (3–40 letters, digits, underscores, dots or hyphens) and a unique password (12–128 characters). Input is hidden while typing the password. This command creates only the first Super Admin. Sign in at http://127.0.0.1:8002. Do not send passwords, tokens or .env contents to anyone.
+
+The API initializes fm_users, fm_sessions and fm_audit on startup in the existing database. Existing service jobs and telemetry remain in place. A new installation needs the .env setup below before starting Docker. For local SQLite development, rebuild the UI with npm ci and npm run build in web, install requirements, then run .venv\\Scripts\\python.exe -m api.identity from the root. Local users are stored separately in identity.sqlite.
+
+## Acceptance walkthrough
+
+1. Sign in as the administrator. In a private window, request an account with a different username.
+2. Open Administration and choose reload. Assign Viewer and approve. Sign in with the second account. Check that the floor is visible and the Maintenance and Model lab tabs are absent.
+3. Change the account to Maintenance Engineer and save. The old session loses access on the next API request. Sign in again and schedule a service. Verify the audit log as administrator.
+4. Open the account button to inspect sessions, revoke another browser or change your password. A password change ends all sessions. Keep access to the first admin account. No email recovery system is installed.
+
+| Role | Capabilities |
+|---|---|
+| Viewer | Current machine readings, alerts and 3D floor |
+| Operator | Viewer plus rolling sensor trends and the power cost calculator |
+| Maintenance Engineer | Operator plus service scheduling and cancellation |
+| Factory Manager | Engineer plus Model lab analytics |
+| Super Admin | Manager plus approvals, role changes, disabling accounts, revocation and audit review |
+
+All roles can manage their own sessions and password. Users cannot grant themselves access. Access changes invalidate existing sessions. The admin feed displays the last 100 events. The audit table retains older events.
+
+## Developer notes
+
+Write requests require X-FactoryMind: 1. The browser keeps the ten-minute JWT in memory and sends it as a Bearer token. The API rechecks session and role on each request. The rotating refresh credential uses an HttpOnly SameSite=Strict cookie scoped to /api/auth. Sessions have a fixed seven-day lifetime. The database stores refresh digests and Argon2id password hashes. A process-local signing key is regenerated at startup. Run a single API process. A reload or expired access token uses the refresh cookie. The public /health route returns simulation status and frame metadata for the smoke test. The protected /api/floor URL requires a Bearer token even when opened in a signed-in browser.
+
+This is a local development configuration. Before network deployment, configure HTTPS and FM_HTTPS=1 in the API container, managed signing keys, independent rate limits, a recovery process, separate database privileges, authenticated MQTT and audit retention. The demo uses shared request limits and allows local HTTP cookies.
 
 ## Phase 02 — MQTT and TimescaleDB
 

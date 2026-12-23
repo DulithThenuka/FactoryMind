@@ -2,7 +2,15 @@ import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { useEffect, useRef, useState } from "react";
-import { RotateCcw } from "lucide-react";
+import {
+  RotateCcw,
+  Focus,
+  Plus,
+  Minus,
+  Maximize2,
+  Minimize2,
+  Layers,
+} from "lucide-react";
 export type Machine = {
   id: number;
   line: string;
@@ -31,20 +39,30 @@ function build(host: HTMLDivElement, select: (id: number) => void) {
   controls.minZoom = 0.75;
   controls.maxZoom = 5;
   const reset = () => {
-    camera.position.set(16, 27, 38);
+    camera.position.set(19, 28, 36);
     camera.zoom = 1;
     controls.target.set(0, 0.6, 0);
     camera.updateProjectionMatrix();
     controls.update();
   };
   reset();
-  const draw = () => renderer.render(scene, camera);
+  const marker = document.createElement("span");
+  marker.className = "pin";
+  host.append(marker);
+  const anchor = new T.Vector3();
+  const draw = () => {
+    renderer.render(scene, camera);
+    const p = anchor.clone().project(camera);
+    marker.style.left = "clamp(64px," + (p.x + 1) * 50 + "%,calc(100% - 64px))";
+    marker.hidden = Math.abs(p.x) > 1 || Math.abs(p.y) > 1;
+    marker.style.top = "max(46px," + (1 - p.y) * 50 + "%)";
+  };
   controls.addEventListener("change", draw);
   const observer = new ResizeObserver(() => {
     const w = host.clientWidth,
       h = host.clientHeight,
       ratio = w / h;
-    const size = Math.max(12, 20 / ratio);
+    const size = Math.max(11.5, 20 / ratio);
     camera.left = -size * ratio;
     camera.right = size * ratio;
     camera.top = size;
@@ -58,6 +76,15 @@ function build(host: HTMLDivElement, select: (id: number) => void) {
   const sun = new T.DirectionalLight(0xfff9eb, 2.25);
   sun.position.set(6, 12, 4);
   scene.add(sun);
+  const grid = new T.GridHelper(100, 100, 0x2d526a, 0x1c3447);
+  grid.position.y = -0.83;
+  grid.material.transparent = true;
+  grid.material.opacity = 0.62;
+  scene.add(grid);
+  const rim = new T.DirectionalLight(0x6be1ff, 1.4);
+  rim.position.set(-8, 4, -7);
+  scene.add(rim);
+
   const batches = new Map<string, T.BufferGeometry[]>();
   function part(
     c: string,
@@ -88,6 +115,17 @@ function build(host: HTMLDivElement, select: (id: number) => void) {
   part("#637484", 0, -0.06, 0, 31.9, 0.1, 20.9);
   for (let j = -15; j <= 15; j++) part("#495c6b", j, 0, 0, 0.019, 0.01, 21);
   for (let j = -10; j <= 10; j++) part("#495c6b", 0, 0, j, 32, 0.01, 0.019);
+  for (const side of [-1, 1]) {
+    part("#21c6c1", 0, -0.32, side * 10.52, 32, 0.09, 0.06);
+    part("#21c6c1", side * 16.02, -0.32, 0, 0.06, 0.09, 21);
+    for (let j = 0; j < 10; j++) {
+      const x = side * 15.4,
+        z = j * 2 - 9;
+      part(yellow, x, 0.2, z, 0.13, 0.44, 0.13, true);
+      part(dark, x, 0.3, z, 0.14, 0.1, 0.14, true);
+      part(steel, x, 0.39, z, 0.06, 0.07, 2);
+    }
+  }
   const targets: T.Mesh[] = [],
     lights: T.Mesh<T.SphereGeometry, T.MeshBasicMaterial>[] = [];
   for (let row = 0; row < 5; row++) {
@@ -180,9 +218,28 @@ function build(host: HTMLDivElement, select: (id: number) => void) {
   };
   return {
     reset,
+    zoom(f: number) {
+      camera.zoom = Math.min(5, Math.max(0.75, camera.zoom * f));
+      camera.updateProjectionMatrix();
+      draw();
+    },
+    focus(id: number) {
+      const delta = targets[id - 1].position.clone().sub(controls.target);
+      camera.position.add(delta);
+      controls.target.copy(targets[id - 1].position);
+      camera.zoom = 2.5;
+      camera.updateProjectionMatrix();
+      controls.update();
+      draw();
+    },
+
     update: (rows: Machine[], id: number) => {
       rows.forEach((r, i) => lights[i].material.color.set(color[r.status]));
       outline.position.copy(targets[id - 1].position);
+      anchor.copy(outline.position);
+      anchor.y += 1.7;
+      marker.textContent = code(id) + " · " + rows[id - 1].status;
+      marker.style.color = color[rows[id - 1].status];
       draw();
     },
     dispose: () => {
@@ -194,6 +251,9 @@ function build(host: HTMLDivElement, select: (id: number) => void) {
           o.material.dispose();
         }
       });
+      grid.geometry.dispose();
+      grid.material.dispose();
+      marker.remove();
       renderer.dispose();
       canvas.remove();
     },
@@ -211,6 +271,14 @@ export function Floor({
 }) {
   const ref = useRef<HTMLDivElement>(null),
     scene = useRef<ReturnType<typeof build> | null>(null);
+  const [expanded, expand] = useState(false);
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") expand(false);
+    };
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, []);
   const [flat, setFlat] = useState(false),
     [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -228,27 +296,50 @@ export function Floor({
   }, [flat, select]);
   useEffect(() => scene.current?.update(rows, id), [rows, id, flat]);
   return (
-    <section className="floor">
+    <section className={"floor" + (expanded ? " expanded" : "")}>
       <header>
         <strong>Production floor</strong>
-        <div>
-          <button
-            onClick={() => scene.current?.reset()}
-            hidden={flat}
-            title="Reset view"
-          >
-            <RotateCcw size={15} />
-          </button>{" "}
+        <div className="actions">
           <button disabled={failed} onClick={() => setFlat(!flat)}>
+            <Layers size={15} />
             {flat ? "2D" : "3D"} view
+          </button>
+          <button
+            title={expanded ? "Exit full view" : "Expand floor"}
+            onClick={() => expand(!expanded)}
+          >
+            {expanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
           </button>
         </div>
       </header>
+      {!flat && (
+        <div className="orbit">
+          {[
+            ["Zoom in", Plus, () => scene.current?.zoom(1.2)],
+            ["Zoom out", Minus, () => scene.current?.zoom(1 / 1.2)],
+            ["Focus selection", Focus, () => scene.current?.focus(id)],
+            ["Reset view", RotateCcw, () => scene.current?.reset()],
+          ].map(([label, I, fn]) => {
+            const Icon = I as typeof Plus;
+            return (
+              <button
+                key={String(label)}
+                title={String(label)}
+                onClick={fn as () => void}
+              >
+                <Icon size={16} />
+              </button>
+            );
+          })}
+        </div>
+      )}
       {flat ? (
         <div className="map">
           {rows.map((m) => (
             <button
               key={m.id}
+              title={code(m.id) + " · " + m.status}
+              aria-label={code(m.id) + " " + m.status}
               style={{
                 color: color[m.status],
                 borderColor: m.id === id ? "white" : "",
@@ -266,7 +357,15 @@ export function Floor({
         {flat
           ? "Select a machine"
           : "Drag to orbit · Scroll to zoom · Click to inspect"}{" "}
-        <span>50 assets</span>
+        <span className="legend">
+          {Object.entries(color)
+            .reverse()
+            .map(([label, c]) => (
+              <small key={label} style={{ color: c }}>
+                ● {label}
+              </small>
+            ))}
+        </span>
       </footer>
     </section>
   );
