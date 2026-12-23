@@ -25,6 +25,7 @@ const descriptions: Record<string, string> = {
   monitor: "Inspect sensor trends",
   orders: "Schedule maintenance",
   analytics: "Compare prediction models",
+  assets: "Manage assets and lines",
   admin: "Manage access and audit",
 };
 type Directory = {

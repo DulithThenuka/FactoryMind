@@ -18,6 +18,7 @@ class Tests(unittest.TestCase):
         self.addCleanup(setattr, iam, "database", iam.database)
         iam.database = Path(tmp.name) / "auth.sqlite"
         iam.bootstrap(iam.Credentials(username="chief", password="unit test password"))
+        main.assets.initialize(main.db)
         self.client = self.sign("chief")
 
     def sign(self, name):
@@ -77,6 +78,10 @@ class Tests(unittest.TestCase):
                 200,
             )
             t = self.sign("tech")
+            self.assertEqual(
+                t.post("/api/lines", json={"name": role}).status_code,
+                201 if role in ("Super Admin", "Factory Manager") else 403,
+            )
             floor = t.get("/api/floor").json()
             self.assertEqual(
                 bool(floor["report"]), role in ["Factory Manager", "Super Admin"]
