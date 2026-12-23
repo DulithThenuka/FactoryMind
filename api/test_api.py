@@ -47,6 +47,11 @@ class Tests(unittest.TestCase):
             422,
         )
 
+    def test_admin_matrix_matches_role_enforcement(self):
+        result = self.client.get("/api/admin")
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json()["permissions"], iam.grants)
+
     def test_roles(self):
         cred = dict(username="tech", password="unit test password")
         c = self.client

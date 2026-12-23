@@ -28,7 +28,7 @@ async def lifespan(app):
     yield
 
 
-app = FastAPI(title="FactoryMind simulator", version="0.3.0", lifespan=lifespan)
+app = FastAPI(title="FactoryMind simulator", version="0.3.1", lifespan=lifespan)
 app.include_router(iam.router)
 
 

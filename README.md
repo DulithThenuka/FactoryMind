@@ -1,6 +1,21 @@
-# FactoryMind 0.3.0 · Identity and access
+# FactoryMind 0.3.1 · Operations and access
 
 Local industrial digital twin with simulated equipment. Keep the application on loopback. No physical devices or external identity provider are required.
+
+## Phase 03.1 upgrade
+
+On an existing Phase 03 installation run `docker compose up -d --build api`. Keep the existing database, .env and volumes. Sign in using your existing account. The API adds the current permission map to the administrator response. No schema migration or new admin account is required.
+
+- Collapse the desktop navigation with the panel button. Narrow screens use a menu. Escape closes the menu or expanded floor.
+- Select a machine, then use Focus selection, zoom controls and Reset view. The 2D grid also works without WebGL.
+- Open Notifications to filter current machine alerts. Reading a notification leaves the equipment condition unchanged. Read flags are local to this page and clear on reload, sign-out, a severity change or resolution.
+- Operators and higher can switch sensor metrics and inspect samples with a pointer or the arrow keys. Sample order follows received frames. Managers and administrators can switch evaluation metrics in Model lab.
+- Administration includes account search, status filters, pagination, confirmation dialogs and the last 100 audit events. The Permissions tab highlights a role using the live API policy. Change role assignments under People. The policy itself is read-only.
+- My account shows your role, active devices, session expiry and password controls.
+
+### Verification
+
+Run `docker compose exec api python -m unittest -v` and `py infra/smoke.py`. Check one restricted account and one administrator. If the old UI is cached, reload the tab with Ctrl+F5.
 
 ## Upgrade from Phase 02
 

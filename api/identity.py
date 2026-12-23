@@ -356,6 +356,7 @@ def admin(user=Depends(require("admin"))):
             "SELECT stamp,actor,action,target FROM fm_audit ORDER BY stamp DESC LIMIT 100"
         ).fetchall()
         return {
+            "permissions": grants,
             "users": [dict(r) for r in users],
             "events": [dict(r) | {"stamp": r["stamp"] // 1000000} for r in events],
         }

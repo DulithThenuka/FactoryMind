@@ -2,32 +2,35 @@ import { useEffect, useState, type FormEvent } from "react";
 import {
   Boxes,
   ShieldCheck,
-  LogOut,
   ArrowRight,
   Eye,
   EyeOff,
-  UserRound,
   RefreshCw,
 } from "lucide-react";
 import { Floor } from "./Floor";
 import "./identity.css";
 
-type User = {
+export type User = {
   username: string;
   role: string;
   sid: string;
   permissions: string[];
 };
 type Session = { user: User; access: string };
-type Account = {
+export type Account = {
   username: string;
   role: string;
   state: string;
   sessions: number;
 };
 type Device = { sid: string; agent: string; created: number; expires: number };
-type Log = { stamp: number; actor: string; action: string; target: string };
-const roles = [
+export type Log = {
+  stamp: number;
+  actor: string;
+  action: string;
+  target: string;
+};
+export const roles = [
   "Viewer",
   "Operator",
   "Maintenance Engineer",
@@ -36,7 +39,7 @@ const roles = [
 ];
 let session: Session | undefined;
 let refreshing: Promise<unknown> | undefined;
-const json = (method: string, body?: unknown) => ({
+export const json = (method: string, body?: unknown) => ({
   method,
   body: JSON.stringify(body),
 });
@@ -50,7 +53,7 @@ function send(url: string, init: RequestInit = {}) {
     },
   });
 }
-async function read(r: Response) {
+export async function read(r: Response) {
   if (!r.ok)
     throw Error(
       (await r.json().catch(() => null))?.detail ||
@@ -139,8 +142,8 @@ function Login({ enter }: { enter: (u: User) => void }) {
           FactoryMind
         </b>
         <div>
-          <small>PLANT 01　 /　 DIGITAL TWIN</small>
-          <h1>Production floor</h1>
+          <small>PLANT 01　 /　 OPERATIONS</small>
+          <h1>Industrial digital twin</h1>
         </div>
         <div className="blueprint" inert>
           <Floor rows={preview} id={7} select={noop} />
@@ -151,12 +154,14 @@ function Login({ enter }: { enter: (u: User) => void }) {
       </aside>
       <article>
         <form onSubmit={submit}>
-          <ShieldCheck size={32} color="#49e6cd" />
-          <h1>{register ? "Request access" : "Sign in to FactoryMind"}</h1>
+          <div className="authMark">
+            <ShieldCheck size={20} /> FactoryMind ID
+          </div>
+          <h1>{register ? "Request access" : "Welcome back"}</h1>
           <p>
             {register
               ? "An administrator will review your request and assign a role."
-              : "Use your plant account to open the operations dashboard."}
+              : "Sign in to your FactoryMind workspace."}
           </p>
           <label>
             Username
@@ -213,33 +218,19 @@ function Login({ enter }: { enter: (u: User) => void }) {
     </div>
   );
 }
-function Access({
-  user,
-  admin,
-  exit,
-}: {
-  user: User;
-  admin: boolean;
-  exit: () => void;
-}) {
+export function Profile({ user, exit }: { user: User; exit: () => void }) {
   const [devices, setDevices] = useState<Device[]>([]),
-    [accounts, setAccounts] = useState<Account[]>([]),
-    [logs, setLogs] = useState<Log[]>([]),
     [note, message] = useState("");
   async function load() {
     try {
-      if (admin) {
-        const data = await read(await api("/api/admin"));
-        setAccounts(data.users);
-        setLogs(data.events);
-      } else setDevices(await read(await api("/api/sessions")));
+      setDevices(await read(await api("/api/sessions")));
     } catch (e) {
       message((e as Error).message);
     }
   }
   useEffect(() => {
     void load();
-  }, [admin]);
+  }, []);
   async function update(url: string, init: RequestInit, quit = false) {
     try {
       await read(await api("/api/" + url, init));
@@ -254,219 +245,104 @@ function Access({
     }
   }
   return (
-    <main className="access">
+    <>
       <header>
-        <div>
-          <small>PLANT 01　 /　 IDENTITY</small>
-          <h1>{admin ? "Access administration" : "My account"}</h1>
-        </div>
-        <button
-          onClick={() => {
-            message("");
-            void load();
-          }}
-          aria-label="Reload"
-        >
-          <RefreshCw size={16} />
+        <h1>Profile & sessions</h1>
+        <button onClick={load}>
+          <RefreshCw size={15} /> Refresh
         </button>
       </header>
       {note && <p role="status">{note}</p>}
-      {admin ? (
-        <>
-          <div className="stats">
-            {[
-              ["Accounts", accounts.length],
-              [
-                "Pending approval",
-                accounts.filter((a) => a.state === "pending").length,
-              ],
-              ["Active sessions", accounts.reduce((n, a) => n + a.sessions, 0)],
-              [
-                "Disabled",
-                accounts.filter((a) => a.state === "disabled").length,
-              ],
-            ].map(([label, n]) => (
-              <section key={label}>
-                {label}
-                <div>
-                  <b>{n}</b>
-                </div>
-              </section>
-            ))}
-          </div>
-          <section>
-            <h2>People and permissions</h2>
-            <p>Saving access signs the selected user out of all sessions.</p>
-            {accounts.map((a) => (
-              <form
-                className="person"
-                key={a.username + a.role + a.state}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const f = new FormData(e.currentTarget);
-                  void update(
-                    "admin/" + a.username,
-                    json("PUT", { role: f.get("role"), state: "active" }),
-                  );
-                }}
-              >
-                <div>
-                  <strong>{a.username}</strong>
-                  <br />
-                  <small>
-                    {a.state} · {a.sessions} sessions
-                  </small>
-                </div>
-                {a.username === user.username ? (
-                  <span>{a.role} · You</span>
-                ) : (
-                  <>
-                    <select
-                      aria-label={"Role for " + a.username}
-                      name="role"
-                      defaultValue={a.role}
-                    >
-                      {roles.map((r) => (
-                        <option key={r}>{r}</option>
-                      ))}
-                    </select>
-                    <button className="ok">
-                      {a.state === "pending"
-                        ? "Approve"
-                        : a.state === "disabled"
-                          ? "Enable"
-                          : "Save role"}
-                    </button>
-                    {a.state !== "disabled" && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (confirm("Disable access for " + a.username + "?"))
-                            void update(
-                              "admin/" + a.username,
-                              json("PUT", { role: a.role, state: "disabled" }),
-                            );
-                        }}
-                      >
-                        Disable
-                      </button>
-                    )}
-                    {a.sessions > 0 && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          update(
-                            "admin/" + a.username + "/sessions",
-                            json("DELETE"),
-                          )
-                        }
-                      >
-                        End sessions
-                      </button>
-                    )}
-                  </>
-                )}
-              </form>
-            ))}
-          </section>
-          <section>
-            <h2>Audit log</h2>
-            <p>Latest 100 events · Local time</p>
-            {logs.map((l, i) => (
-              <div className="event" key={i}>
-                <small>{new Date(l.stamp).toLocaleString()}</small>
-                <b>{l.actor}</b>
-                <span>{l.action}</span>
-                <span>{l.target}</span>
-              </div>
-            ))}
-          </section>
-        </>
-      ) : (
-        <div className="layout">
-          <section>
-            <h2>
-              {user.username} · {user.role}
-            </h2>
-            <p>Active sessions</p>
-            {devices.map((d) => (
-              <div key={d.sid} className="device">
-                <strong>
-                  {d.sid === user.sid ? "This browser" : "Other session"}
-                </strong>
-                <p>{d.agent}</p>
-                <small>
-                  Signed in {new Date(d.created * 1000).toLocaleString()} ·
-                  Expires {new Date(d.expires * 1000).toLocaleString()}
-                </small>
-                {d.sid !== user.sid && (
-                  <button
-                    onClick={() => update("sessions/" + d.sid, json("DELETE"))}
-                  >
-                    Revoke
-                  </button>
-                )}
-              </div>
-            ))}
-          </section>
-          <section>
-            <h2>Change password</h2>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void update(
-                  "auth/password",
-                  json(
-                    "POST",
-                    Object.fromEntries(new FormData(e.currentTarget)),
-                  ),
-                  true,
-                );
-              }}
-            >
-              <label>
-                Current password
-                <input
-                  required
-                  name="current"
-                  autoComplete="current-password"
-                  type="password"
-                />
-              </label>
-              <label>
-                New password
-                <input
-                  required
-                  name="password"
-                  minLength={12}
-                  maxLength={128}
-                  placeholder="12–128 characters"
-                  autoComplete="new-password"
-                  type="password"
-                />
-              </label>
-              <p>This signs you out on all devices.</p>
-              <button className="primary">Change and sign out</button>
-            </form>
-          </section>
+      <div className="profile">
+        <i className="avatar">{user.username.slice(0, 2).toUpperCase()}</i>
+        <div>
+          <strong>{user.username}</strong>
+          <p>{user.role} · Plant 01</p>
         </div>
-      )}
-    </main>
+        <span className="badge">{devices.length} sessions</span>
+      </div>
+      <div className="layout">
+        <section>
+          <h2>
+            {user.username} · {user.role}
+          </h2>
+          <p>Active sessions</p>
+          {devices.map((d) => (
+            <div key={d.sid} className="device">
+              <strong>
+                {d.sid === user.sid ? "This browser" : "Other session"}
+              </strong>
+              <p>{d.agent}</p>
+              <small>
+                Signed in {new Date(d.created * 1000).toLocaleString()} ·
+                Expires {new Date(d.expires * 1000).toLocaleString()}
+              </small>
+              {d.sid !== user.sid && (
+                <button
+                  onClick={() => update("sessions/" + d.sid, json("DELETE"))}
+                >
+                  Revoke
+                </button>
+              )}
+            </div>
+          ))}
+        </section>
+        <section>
+          <h2>Change password</h2>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void update(
+                "auth/password",
+                json("POST", Object.fromEntries(new FormData(e.currentTarget))),
+                true,
+              );
+            }}
+          >
+            <label>
+              Current password
+              <input
+                required
+                name="current"
+                autoComplete="current-password"
+                type="password"
+              />
+            </label>
+            <label>
+              New password
+              <input
+                required
+                name="password"
+                minLength={12}
+                maxLength={128}
+                placeholder="12–128 characters"
+                autoComplete="new-password"
+                type="password"
+              />
+            </label>
+            <p>This signs you out on all devices.</p>
+            <button className="primary">Change and sign out</button>
+          </form>
+        </section>
+      </div>
+    </>
   );
 }
 export function Identity({
   children,
 }: {
-  children: (permissions: string[]) => React.ReactNode;
+  children: (
+    user: User,
+    exit: () => void,
+    logout: () => void,
+  ) => React.ReactNode;
 }) {
   const [user, enter] = useState<User>(),
     [loading, wait] = useState(true),
-    [page, setPage] = useState("floor"),
     [error, say] = useState("");
   function exit() {
     session = undefined;
     enter(undefined);
-    setPage("floor");
   }
   useEffect(() => {
     window.addEventListener("signedout", exit);
@@ -478,47 +354,19 @@ export function Identity({
   }, []);
   if (loading) return <main>Opening workspace…</main>;
   if (!user) return <Login enter={enter} />;
+  async function logout() {
+    try {
+      await read(await send("/api/auth/logout", json("POST")));
+      say("");
+      exit();
+    } catch {
+      say("Sign out failed. Check your connection.");
+    }
+  }
   return (
     <>
-      <div className="accountbar">
-        <button
-          onClick={() => setPage("floor")}
-          className={page === "floor" ? "ok" : ""}
-        >
-          Operations
-        </button>
-        {user.permissions.includes("admin") && (
-          <button
-            className={page === "admin" ? "ok" : ""}
-            onClick={() => setPage("admin")}
-          >
-            Administration
-          </button>
-        )}
-        <button onClick={() => setPage("account")}>
-          <UserRound size={15} />
-          {user.username} · {user.role}
-        </button>
-        <button
-          onClick={async () => {
-            try {
-              await read(await send("/api/auth/logout", json("POST")));
-              exit();
-            } catch {
-              say("Could not sign out. Check your connection.");
-            }
-          }}
-        >
-          <LogOut size={15} />
-          Sign out
-        </button>
-      </div>
       {error && <p role="alert">{error}</p>}
-      {page === "floor" ? (
-        children(user.permissions)
-      ) : (
-        <Access key={page} admin={page === "admin"} user={user} exit={exit} />
-      )}
+      {children(user, exit, logout)}
     </>
   );
 }
