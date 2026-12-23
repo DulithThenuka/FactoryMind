@@ -31,8 +31,8 @@ Role = Literal[
     "Super Admin", "Factory Manager", "Maintenance Engineer", "Operator", "Viewer"
 ]
 grants = {
-    "Super Admin": ["floor", "monitor", "orders", "analytics", "admin"],
-    "Factory Manager": ["floor", "monitor", "orders", "analytics"],
+    "Super Admin": ["floor", "monitor", "orders", "analytics", "assets", "admin"],
+    "Factory Manager": ["floor", "monitor", "orders", "analytics", "assets"],
     "Maintenance Engineer": ["floor", "monitor", "orders"],
     "Operator": ["floor", "monitor"],
     "Viewer": ["floor"],

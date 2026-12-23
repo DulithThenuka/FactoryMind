@@ -1,7 +1,9 @@
+import { Trends } from "./Trends";
 import { createRoot } from "react-dom/client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, lazy, Suspense } from "react";
 import {
   Boxes,
+  ClipboardList,
   Activity,
   CalendarDays,
   Factory,
@@ -33,6 +35,7 @@ import {
   CheckCheck,
   BarChart3,
 } from "lucide-react";
+const Assets = lazy(() => import("./Assets"));
 const pages = [
   "Digital twin",
   "Maintenance",
@@ -40,106 +43,8 @@ const pages = [
   "Notifications",
   "Administration",
   "My account",
+  "Machines",
 ];
-const labels = ["Temperature", "Vibration", "Power"];
-function Trends({ machine: m }: { machine: Machine }) {
-  const [metric, pick] = useState(0),
-    [cursor, point] = useState<number | null>(null);
-  const v = m.history.map((h) => h[metric]),
-    last = v.length - 1;
-  const at = Math.min(cursor ?? last, last),
-    low = Math.min(...v),
-    hi = Math.max(...v),
-    unit = ["°C", "mm/s", "kW"][metric],
-    tint = ["#43e4c6", "#ffb75e", "#a29aff"][metric];
-  const x = (n: number) => (n * 560) / Math.max(1, last),
-    y = (n: number) => 97 - ((n - low) * 86) / (hi - low || 1);
-  const points = v.map((n, i) => x(i) + "," + y(n)).join(" ");
-  return (
-    <>
-      <header>
-        <strong>Telemetry · {code(m.id)}</strong>
-        <select
-          aria-label="Sensor metric"
-          value={metric}
-          onChange={(e) => pick(+e.target.value)}
-        >
-          {labels.map((n, i) => (
-            <option value={i} key={n}>
-              {n}
-            </option>
-          ))}
-        </select>
-      </header>
-      <header className="sample">
-        <b style={{ color: tint }}>
-          {v[at]} {unit}
-        </b>
-        <small>
-          {cursor === null ? "Latest" : "Sample " + (at + 1)} · {low} – {hi}{" "}
-          {unit}
-        </small>
-      </header>
-      <svg
-        className="series"
-        viewBox="0 0 560 108"
-        preserveAspectRatio="none"
-        tabIndex={0}
-        role="slider"
-        aria-label="Inspect sensor samples"
-        aria-valuemin={1}
-        aria-valuemax={v.length}
-        aria-valuenow={at + 1}
-        aria-valuetext={v[at] + " " + unit}
-        onPointerMove={(e) => {
-          const r = e.currentTarget.getBoundingClientRect();
-          point(
-            Math.max(0, Math.round(((e.clientX - r.left) / r.width) * last)),
-          );
-        }}
-        onPointerLeave={() => point(null)}
-        onBlur={() => point(null)}
-        onKeyDown={(e) => {
-          if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-            e.preventDefault();
-            point(
-              Math.max(
-                0,
-                Math.min(last, at + (e.key === "ArrowLeft" ? -1 : 1)),
-              ),
-            );
-          }
-        }}
-      >
-        <defs>
-          <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
-            <stop stopColor={tint} stopOpacity=".28" />
-            <stop offset="1" stopColor={tint} stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        {[12, 40, 68, 96].map((n) => (
-          <path
-            key={n}
-            d={"M0 " + n + " H560"}
-            stroke="#263542"
-            strokeDasharray="4 5"
-          />
-        ))}
-        <polygon
-          points={"0,108 " + points + " " + x(last) + ",108"}
-          fill="url(#fade)"
-        />
-        <polyline points={points} stroke={tint} strokeWidth="2" fill="none" />
-        <path d={"M" + x(at) + " 0 V108"} stroke={tint} opacity=".6" />
-        <circle cx={x(at)} cy={y(v[at])} r={4} fill={tint} />
-      </svg>
-      <footer>
-        <span>{v.length} samples</span>
-        <span>Latest</span>
-      </footer>
-    </>
-  );
-}
 function Models({ report }: { report: Snapshot["report"] }) {
   const [metric, pick] = useState("f1");
   return (
@@ -181,6 +86,12 @@ function App({
   logout: () => void;
 }) {
   const { permissions } = user;
+  const [visitKey, refreshVisit] = useState(0);
+  const [asset, openAsset] = useState<number>();
+  function details(n: number) {
+    openAsset(n);
+    navigate(6);
+  }
   const [compact, fold] = useState(localStorage.getItem("fm-rail") === "1"),
     [mobile, open] = useState(false),
     [severity, choose] = useState("All"),
@@ -282,7 +193,8 @@ function App({
           </div>
         </div>
         <nav>
-          {pages.map((label, i) => {
+          {[0, 6, 1, 2, 3, 4, 5].map((i) => {
+            const label = pages[i];
             if (
               (i === 1 && !can("orders")) ||
               (i === 2 && !can("analytics")) ||
@@ -296,6 +208,7 @@ function App({
               Bell,
               ShieldCheck,
               UserRound,
+              ClipboardList,
             ][i];
             return (
               <div key={label}>
@@ -306,7 +219,11 @@ function App({
                   title={label}
                   aria-label={label}
                   aria-current={tab === i ? "page" : undefined}
-                  onClick={() => navigate(i)}
+                  onClick={() => {
+                    openAsset(undefined);
+                    if (i === 6) refreshVisit((n) => n + 1);
+                    navigate(i);
+                  }}
                 >
                   <Icon size={18} />
                   <span>{label}</span>
@@ -380,7 +297,18 @@ function App({
               Telemetry unavailable. Displayed readings may be stale. Retrying…
             </p>
           )}
-          {tab === 4 && can("admin") ? (
+          {tab === 6 ? (
+            <Suspense fallback={<p>Loading registry…</p>}>
+              <Assets
+                live={offline ? [] : data?.machines || []}
+                key={visitKey}
+                initial={asset}
+                inspect={inspect}
+                can={can}
+                notify={notify}
+              />
+            </Suspense>
+          ) : tab === 4 && can("admin") ? (
             <Admin user={user} />
           ) : tab === 5 ? (
             <Profile user={user} exit={exit} />
@@ -499,9 +427,12 @@ function App({
           <h1>
             {["Operations overview", "Maintenance schedule", "Model lab"][tab]}
           </h1>
-          <small>
-            Updated {new Date(data.tick * 2000).toLocaleTimeString()} · 2s
-          </small>
+          <div className="actions">
+            {tab === 0 && <button onClick={() => details(0)}>Line map</button>}
+            <small>
+              Updated {new Date(data.tick * 2000).toLocaleTimeString()} · 2s
+            </small>
+          </div>
         </header>
         {tab === 0 ? (
           <>
@@ -581,8 +512,11 @@ function App({
                     </strong>
                   </header>
                 ))}
+                <button onClick={() => details(id)}>
+                  Asset record · {m.lifecycle} <ChevronRight size={16} />
+                </button>
                 <p>Rule-based suggestion · {suggestion}</p>
-                {can("orders") && (
+                {can("orders") && m.lifecycle !== "Retired" && (
                   <button className="primary" onClick={() => navigate(1)}>
                     {job ? "Manage service · " + job.due : "Schedule service"}{" "}
                     <ChevronRight size={16} />
@@ -661,11 +595,13 @@ function App({
               )}
               {data.orders.map((j) => (
                 <header className="job" key={j.machine}>
-                  <button onClick={() => inspect(j.machine)}>
+                  <button onClick={() => details(j.machine)}>
                     {code(j.machine)}
                   </button>
                   {j.task} · {j.due}
-                  <button onClick={() => select(j.machine)}>Edit</button>
+                  <button onClick={() => details(j.machine)}>
+                    Manage service
+                  </button>
                 </header>
               ))}
             </section>
@@ -713,7 +649,17 @@ function App({
                     defaultValue={job?.due || today}
                   />
                 </label>
-                <button className="primary">Save service</button>
+                <button
+                  className="primary"
+                  disabled={m.lifecycle === "Retired"}
+                >
+                  {m.lifecycle === "Retired"
+                    ? "Retired machine"
+                    : "Save service"}
+                </button>
+                <button type="button" onClick={() => details(id)}>
+                  History and completion
+                </button>
                 {job && (
                   <button
                     type="button"

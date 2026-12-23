@@ -1,6 +1,36 @@
-# FactoryMind 0.3.1 · Operations and access
+# FactoryMind 0.4.0 · Machine management
 
 Local industrial digital twin with simulated equipment. Keep the application on loopback. No physical devices or external identity provider are required.
+
+## Phase 04 upgrade from 0.3.1
+
+Before switching branches, check that the 0.3.1 dashboard opens, the sidebar and role restrictions work, and the Phase 03.1 tests and smoke check pass. Keep your current database volume and .env. Apply the Phase 04 patch on a clean branch based on 0.3.1. Rebuild the API including its bundled UI.
+
+```powershell
+docker compose up -d --build api
+py infra/smoke.py
+docker compose exec api python -m unittest -v
+```
+
+Sign in again at http://127.0.0.1:8002. No new administrator is required. For the optional local Python setup run npm ci and npm run build under web before restarting the API. Local SQLite and Docker PostgreSQL are separate installations.
+
+### Migration and persistence
+
+The first API startup creates fm_assets, fm_lines, fm_service, fm_events and fm_registry_version in one transaction. It seeds the original 50 simulator records with placeholder manufacturer, model and serial values. Replace these from the real nameplate before using records as inventory. Existing appointments are copied once from the PostgreSQL jobs table or local orders.sqlite. Local registry data now lives in identity.sqlite. The original jobs remain untouched. A downgrade shows the old appointments and cannot display new service records. Keep a backup before downgrading.
+
+### Acceptance walkthrough
+
+1. In Machines, search M-007 and open its details. Inspect its readings and chart. Choose View in twin, then Asset record to return. A Viewer has current readings only.
+2. A Factory Manager or Super Admin can create a line, rename it in Line map, register a machine and edit its line assignment. Serial numbers are unique after conversion to uppercase. IDs stay fixed. Refresh the registry after another user changes it.
+3. Move the new machine from Planned to Active with a reason. Record service with an engineer account. Complete the appointment with work notes, then reload to check the timeline. History includes rescheduling, cancellation and completion. Only roles with maintenance access see service details and actor names.
+4. Save the QR image. In Machines select Scan QR and upload a PNG or JPEG photo or the downloaded PNG. Decoding happens in the browser. Labels encode a plant-scoped ID such as FM:PLANT01:M-007. They contain no URL, credentials or sensor values. A copied label is not evidence of authenticity.
+5. Try retirement only with a disposable example. Close existing service first. Retirement permanently locks the record. Active, Maintenance and Offline can transition among each other. Administrative changes never stop a simulator channel or command hardware.
+
+### Simulator boundaries
+
+M-001 through M-050 have fixed physical slots and sensor channels. The logical line map includes every machine. New records remain Unlinked, including after activation. Reassigning a line updates the machine metadata and logical map without physically moving a mesh. Health is withheld for missing telemetry, inactive stages or unlinked equipment.
+
+The demo health score is the lower of two linearly interpolated sensor scores, rounded to an integer. Temperature anchors are 55, 75 and 85 °C. Vibration anchors are 2, 4 and 6 mm/s. The corresponding scores are 100, 70 and 35. The final slope continues to zero. These arbitrary scores are separate from the synthetic 24-hour prediction. Do not use them for real maintenance decisions.
 
 ## Phase 03.1 upgrade
 
@@ -43,7 +73,7 @@ The API initializes fm_users, fm_sessions and fm_audit on startup in the existin
 | Viewer | Current machine readings, alerts and 3D floor |
 | Operator | Viewer plus rolling sensor trends and the power cost calculator |
 | Maintenance Engineer | Operator plus service scheduling and cancellation |
-| Factory Manager | Engineer plus Model lab analytics |
+| Factory Manager | Engineer plus Model lab analytics, registry edits and line management |
 | Super Admin | Manager plus approvals, role changes, disabling accounts, revocation and audit review |
 
 All roles can manage their own sessions and password. Users cannot grant themselves access. Access changes invalidate existing sessions. The admin feed displays the last 100 events. The audit table retains older events.
@@ -71,7 +101,7 @@ Open http://127.0.0.1:8002 and look for MQTT simulator online. Only the API/UI p
 
 The publisher emits 50 QoS 1 JSON messages per two seconds. The consumer validates the topic (for example factory/01/machines/007/telemetry), schema, deterministic event ID, UTC timestamp, ranges and sequence. The sequence counts two-second Unix slots. Units are encoded in field names. A unique time/machine key ignores replays. The consumer acknowledges accepted messages after commit. Complete 50-machine frames feed the same UI and ML baseline. A missing device blocks the whole frame. If the latest complete frame exceeds ten seconds, the API responds 503 and the UI flags stale data. No offline backfill is guaranteed.
 
-PostgreSQL holds service jobs separately from local SQLite. No automatic migration. The telemetry hypertable uses hourly chunks and a one-day retention policy. Initialization SQL only runs with a fresh database volume. Stop with docker compose down to keep data. To diagnose startup or test recovery:
+PostgreSQL and local SQLite do not synchronize with each other. The telemetry hypertable uses hourly chunks and a one-day retention policy. Initialization SQL only runs with a fresh database volume. Stop with docker compose down to keep data. To diagnose startup or test recovery:
 
 ```powershell
 docker compose logs --tail 40 database consumer broker
@@ -92,7 +122,7 @@ The GitHub Actions integration job verifies two advancing MQTT frames and the hy
 ## Demo walkthrough
 
 - Start with M-007. Compare its vibration with M-001 using the machine selector. Drag to orbit, scroll to zoom, right-drag to pan. Reset restores the camera. Click the 3D view button to switch to a numbered map. WebGL unavailable? The map opens automatically.
-- Open Schedule service, choose a UTC date, and save. Reload and check Maintenance. Edit or cancel the visit. SQLite stores one upcoming service per machine in orders.sqlite. A visit does not change simulated wear.
+- Open Schedule service, choose a UTC date, and save. Reload and check Maintenance. Edit or cancel the visit. The registry stores one upcoming service per machine in fm_service. A visit does not change simulated wear.
 - Change the example electricity tariff to estimate hourly electricity expense at constant current power. This excludes demand charges, downtime and labor.
 - Open Model lab. Explain why fewer false positives or missed failures might matter more than total accuracy.
 

@@ -12,6 +12,8 @@ import {
   Layers,
 } from "lucide-react";
 export type Machine = {
+  lifecycle?: string;
+  health?: number | null;
   id: number;
   line: string;
   name: string;
