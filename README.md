@@ -1,4 +1,25 @@
-# FactoryMind 0.4.0 · Machine management
+# FactoryMind 0.5.0 · Predictive maintenance research lab
+
+Upgrade a clean v0.4.0 checkout with the patch, keep the existing database and .env, then run `docker compose up -d --build api`. Run `docker compose exec -T api python -m unittest -v` and `py infra/smoke.py`. Open http://127.0.0.1:8002 and sign in as Super Admin.
+
+## Reproduce an experiment
+
+1. Open Research lab. Start with seed 42 and Train models. This trains both datasets locally on CPU. The Factory Manager can inspect and export results. Training is restricted to Super Admin and audited.
+2. Switch classifier rows to inspect ROC, the confusion matrix and live estimates. Pick M-007 and compare with M-001. The sensor sample comes from the selected active machine on each refreshed frame. Inactive machines and stale feeds pause scoring.
+3. Select UCI to evaluate current cooler condition separately. CSV downloads include the split (test=1). Use only the three sensor columns as inputs. Unit, cycle, target, split and remaining hours are excluded from training.
+4. Use another seed to create an immutable run. Select an older run to replay it. The database stores the v1 recipe seed, actor, timestamp and measurements. Models are cached in memory and refit from the recipe after restart or eviction. Preserve the project revision and environment for reproducibility. No model binaries are uploaded or deployed. Use the supplied single-worker server.
+
+## What the numbers mean
+
+- The twin generator simulates 240 independent lifetimes with 24 observations at four-hour intervals before failure. It uses a random per-machine wear rate, load and noisy measurements. The first 180 machines train the models. The final 60 are held out. Changing the seed generates another population. No observed factory failures are included.
+- The binary event is failure within 24 simulated hours. Classifiers use a fixed 0.5 threshold. False alarms count positive readings outside that window. Warning time uses the earliest positive inside it, with zero for missed events. Earlier false alarms never earn lead time. The 12-hour count measures how many failures received at least that much warning. Scores within a lifetime are correlated.
+- Random Forest regression estimates remaining life within the 4–96 hour training range. Isolation Forest uses training rows outside the failure window with 3% contamination. The simulator has smoother sensor traces and no physical time-to-failure clock. Estimates are illustrative. Floor alerts and baseline probabilities remain separate.
+- The live explanation enumerates all eight feature coalitions to compute interventional SHAP in probability units over 48 training background rows. Baseline plus contributions equals predicted probability. Correlated sensors complicate attribution. The largest contribution selects a review template for anomalies or elevated risk. These suggestions do not establish cause or initiate maintenance.
+- Real measurements come from Helwig, Pignanelli and Schütze (2015), [Condition monitoring of hydraulic systems](https://doi.org/10.24432/C5CW21), UCI, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The included api/rig.csv averages TS1, VS1 and FS1 per cycle and binarizes profile column 1 at 3% cooler condition. Regenerate with `python infra/prepare_rig.py path/to/original.zip`. Retain this attribution with exported derivatives.
+- The rig benchmark holds out approximately the last fifth of each contiguous cooler grade block. It includes transition cycles. Adjacent cycles and shared operating conditions can inflate accuracy. The fixed test split repeats across seeds. This measures diagnosis on one rig, with no future-failure or remaining-life labels. For a forecasting study, validate on separate time-stamped run-to-failure assets with full follow-up and a locked test cohort.
+
+## Earlier setup and workflows
+
 
 Local industrial digital twin with simulated equipment. Keep the application on loopback. No physical devices or external identity provider are required.
 
@@ -39,7 +60,7 @@ On an existing Phase 03 installation run `docker compose up -d --build api`. Kee
 - Collapse the desktop navigation with the panel button. Narrow screens use a menu. Escape closes the menu or expanded floor.
 - Select a machine, then use Focus selection, zoom controls and Reset view. The 2D grid also works without WebGL.
 - Open Notifications to filter current machine alerts. Reading a notification leaves the equipment condition unchanged. Read flags are local to this page and clear on reload, sign-out, a severity change or resolution.
-- Operators and higher can switch sensor metrics and inspect samples with a pointer or the arrow keys. Sample order follows received frames. Managers and administrators can switch evaluation metrics in Model lab.
+- Operators and higher can switch sensor metrics and inspect samples with a pointer or the arrow keys. Sample order follows received frames. Managers and administrators can compare classifier results in Research lab.
 - Administration includes account search, status filters, pagination, confirmation dialogs and the last 100 audit events. The Permissions tab highlights a role using the live API policy. Change role assignments under People. The policy itself is read-only.
 - My account shows your role, active devices, session expiry and password controls.
 
@@ -64,7 +85,7 @@ The API initializes fm_users, fm_sessions and fm_audit on startup in the existin
 ## Acceptance walkthrough
 
 1. Sign in as the administrator. In a private window, request an account with a different username.
-2. Open Administration and choose reload. Assign Viewer and approve. Sign in with the second account. Check that the floor is visible and the Maintenance and Model lab tabs are absent.
+2. Open Administration and choose reload. Assign Viewer and approve. Sign in with the second account. Check that the floor is visible and the Maintenance and Research lab tabs are absent.
 3. Change the account to Maintenance Engineer and save. The old session loses access on the next API request. Sign in again and schedule a service. Verify the audit log as administrator.
 4. Open the account button to inspect sessions, revoke another browser or change your password. A password change ends all sessions. Keep access to the first admin account. No email recovery system is installed.
 
@@ -73,7 +94,7 @@ The API initializes fm_users, fm_sessions and fm_audit on startup in the existin
 | Viewer | Current machine readings, alerts and 3D floor |
 | Operator | Viewer plus rolling sensor trends and the power cost calculator |
 | Maintenance Engineer | Operator plus service scheduling and cancellation |
-| Factory Manager | Engineer plus Model lab analytics, registry edits and line management |
+| Factory Manager | Engineer plus Research lab analytics, registry edits and line management |
 | Super Admin | Manager plus approvals, role changes, disabling accounts, revocation and audit review |
 
 All roles can manage their own sessions and password. Users cannot grant themselves access. Access changes invalidate existing sessions. The admin feed displays the last 100 events. The audit table retains older events.
@@ -124,7 +145,7 @@ The GitHub Actions integration job verifies two advancing MQTT frames and the hy
 - Start with M-007. Compare its vibration with M-001 using the machine selector. Drag to orbit, scroll to zoom, right-drag to pan. Reset restores the camera. Click the 3D view button to switch to a numbered map. WebGL unavailable? The map opens automatically.
 - Open Schedule service, choose a UTC date, and save. Reload and check Maintenance. Edit or cancel the visit. The registry stores one upcoming service per machine in fm_service. A visit does not change simulated wear.
 - Change the example electricity tariff to estimate hourly electricity expense at constant current power. This excludes demand charges, downtime and labor.
-- Open Model lab. Explain why fewer false positives or missed failures might matter more than total accuracy.
+- Open Research lab. Explain why fewer false positives or missed failures might matter more than total accuracy.
 
 ## Local fallback architecture
 
@@ -160,7 +181,7 @@ python3 -m venv .venv
 .venv/bin/python -m uvicorn api.main:app
 ```
 
-## Research protocol
+## Legacy floor baseline
 
 api/model.py uses seeds 42 and 43 for distinct synthetic training and test populations (6,000 and 2,000). A hidden wear variable, load and future shock generate the binary outcome. Temperature, vibration and power are noisy predictors. The 24h horizon is a hypothetical label, not a measured elapsed time. The smoother floor generator differs from the experiment. No real failure events are observed. Logistic regression is the preselected display baseline. Both models refit at startup.
 
