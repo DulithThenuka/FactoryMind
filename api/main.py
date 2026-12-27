@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 from contextlib import asynccontextmanager
 from . import assets
+from . import lab
 from . import identity as iam
 from fastapi.staticfiles import StaticFiles
 from .model import experiment
@@ -24,9 +25,10 @@ async def lifespan(app):
     yield
 
 
-app = FastAPI(title="FactoryMind simulator", version="0.4.0", lifespan=lifespan)
+app = FastAPI(title="FactoryMind simulator", version="0.5.0", lifespan=lifespan)
 app.include_router(iam.router)
 app.include_router(assets.router)
+app.include_router(lab.router)
 
 
 @app.middleware("http")

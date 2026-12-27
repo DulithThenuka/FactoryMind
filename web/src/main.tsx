@@ -39,43 +39,13 @@ const Assets = lazy(() => import("./Assets"));
 const pages = [
   "Digital twin",
   "Maintenance",
-  "Model lab",
+  "Research lab",
   "Notifications",
   "Administration",
   "My account",
   "Machines",
 ];
-function Models({ report }: { report: Snapshot["report"] }) {
-  const [metric, pick] = useState("f1");
-  return (
-    <div className="bars">
-      <header>
-        <strong>Model comparison</strong>
-        <select
-          value={metric}
-          aria-label="Compare metric"
-          onChange={(e) => pick(e.target.value)}
-        >
-          <option value="f1">F1 score</option>
-          <option value="accuracy">Accuracy</option>
-          <option value="ap">Average precision</option>
-          <option value="brier">Brier · lower is better</option>
-        </select>
-      </header>
-      {Object.entries(report).map(([name, row]) => (
-        <div key={name}>
-          <header>
-            {name}
-            <b>{row[metric].toFixed(3)}</b>
-          </header>
-          <div className="track">
-            <div style={{ width: row[metric] * 100 + "%" }} />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
+const Lab = lazy(() => import("./Lab"));
 function App({
   user,
   exit,
@@ -425,7 +395,11 @@ function App({
       <>
         <header>
           <h1>
-            {["Operations overview", "Maintenance schedule", "Model lab"][tab]}
+            {
+              ["Operations overview", "Maintenance schedule", "Research lab"][
+                tab
+              ]
+            }
           </h1>
           <div className="actions">
             {tab === 0 && <button onClick={() => details(0)}>Line map</button>}
@@ -676,46 +650,15 @@ function App({
             </section>
           </div>
         ) : (
-          <section>
-            <h2>Failure within 24 hours</h2>
-            <p>
-              6,000 synthetic training examples · 2,000 independent synthetic
-              test examples · Decision threshold 0.50
-            </p>
-            <Models report={data.report} />{" "}
-            <div style={{ overflowX: "auto" }}>
-              <table>
-                <thead>
-                  <tr>
-                    {[
-                      "Model",
-                      "Accuracy",
-                      "F1",
-                      "Average precision",
-                      "Brier score ↓",
-                    ].map((h) => (
-                      <th key={h}>{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {Object.entries(data.report).map(([name, s]) => (
-                    <tr key={name}>
-                      <td>{name}</td>
-                      {["accuracy", "f1", "ap", "brier"].map((k) => (
-                        <td key={k}>{s[k].toFixed(3)}</td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <p>
-              Logistic regression powers the floor estimate. Alerts use separate
-              sensor limits. Both models learn a simulated wear process. These
-              results do not establish performance on real equipment.
-            </p>
-          </section>
+          <Suspense fallback={<p>Loading experiments…</p>}>
+            <Lab
+              admin={can("admin")}
+              machine={m}
+              rows={rows}
+              select={select}
+              offline={offline}
+            />
+          </Suspense>
         )}
       </>
     );
